@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telegram Mini App - Кто я?</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            background: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #222222);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            transition: background-color 0.3s ease;
+        }
+
+        .container {
+            text-align: center;
+            max-width: 300px;
+            width: 100%;
+        }
+
+        .button {
+            background: var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            border: none;
+            padding: 14px 28px;
+            font-size: 16px;
+            font-weight: 500;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .button:active {
+            transform: translateY(0);
+        }
+
+        .button:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result {
+            margin-top: 24px;
+            font-size: 18px;
+            min-height: 27px;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s ease;
+            padding: 12px;
+            border-radius: 8px;
+            background: var(--tg-theme-secondary-bg-color, #f8f9fa);
+            width: 100%;
+        }
+
+        .result.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .error {
+            color: #e53935;
+            text-align: center;
+            padding: 20px;
+            background: #ffebee;
+            border-radius: 8px;
+            border: 1px solid #ffcdd2;
+        }
+
+        .user-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            margin: 0 auto 16px;
+            background: var(--tg-theme-section-bg-color, #f0f0f0);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            color: var(--tg-theme-subtitle-text-color, #666);
+            border: 3px solid var(--tg-theme-button-color, #2481cc);
+        }
+
+        .debug-info {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            font-size: 10px;
+            color: #666;
+            text-align: center;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="user-avatar" id="userAvatar">👤</div>
+        <button id="whoamiBtn" class="button">Кто я? 👀</button>
+        <div id="result" class="result"></div>
+    </div>
+
+    <div class="debug-info" id="debugInfo"></div>
+
+    <script>
+        class TelegramMiniApp {
+            constructor() {
+                this.tg = window.Telegram?.WebApp;
+                this.isTelegram = !!this.tg;
+                this.init();
+            }
+
+            init() {
+                if (!this.isTelegram) {
+                    this.showError('Запустите это приложение внутри Telegram для корректной работы.');
+                    return;
+                }
+
+                // Инициализация Telegram WebApp
+                this.tg.expand();
+                this.tg.enableClosingConfirmation();
+
+                // Настройка темы
+                this.setupTheme();
+
+                // Инициализация UI
+                this.setupUI();
+
+                // Показать информацию для отладки
+                this.showDebugInfo();
+            }
+
+            setupTheme() {
+                // Применяем тему Telegram
+                document.body.style.backgroundColor = this.tg.themeParams.bg_color || '#ffffff';
+                document.body.style.color = this.tg.themeParams.text_color || '#222222';
+            }
+
+            setupUI() {
+                const button = document.getElementById('whoamiBtn');
+                const result = document.getElementById('result');
+                const avatar = document.getElementById('userAvatar');
+
+                // Показываем аватар пользователя если есть фото
+                this.setupUserAvatar(avatar);
+
+                button.addEventListener('click', () => {
+                    this.handleButtonClick(button, result);
+                });
+            }
+
+            setupUserAvatar(avatarElement) {
+                const user = this.tg.initDataUnsafe?.user;
+                if (user?.photo_url) {
+                    avatarElement.innerHTML = '';
+                    const img = document.createElement('img');
+                    img.src = user.photo_url;
+                    img.style.width = '100%';
+                    img.style.height = '100%';
+                    img.style.borderRadius = '50%';
+                    img.style.objectFit = 'cover';
+                    avatarElement.appendChild(img);
+                }
+            }
+
+            handleButtonClick(button, resultElement) {
+                // Блокируем кнопку
+                button.disabled = true;
+                button.textContent = 'Загрузка...';
+
+                // Имитация задержки для лучшего UX
+                setTimeout(() => {
+                    const userData = this.tg.initDataUnsafe?.user;
+
+                    if (userData) {
+                        this.showUserInfo(userData, resultElement);
+                    } else {
+                        this.showError('Данные пользователя недоступны');
+                    }
+
+                    // Разблокируем кнопку
+                    setTimeout(() => {
+                        button.disabled = false;
+                        button.textContent = 'Кто я? 👀';
+                    }, 500);
+                }, 300);
+            }
+
+            showUserInfo(userData, resultElement) {
+                let greeting = 'Привет';
+
+                if (userData.first_name) {
+                    greeting += `, ${userData.first_name}`;
+
+                    if (userData.last_name) {
+                        greeting += ` ${userData.last_name}`;
+                    }
+
+                    greeting += '!';
+                } else if (userData.username) {
+                    greeting += `, @${userData.username}!`;
+                } else {
+                    greeting = 'Привет!';
+                }
+
+                // Добавляем дополнительную информацию
+                let additionalInfo = '';
+                if (userData.username) {
+                    additionalInfo = `<br><small>@${userData.username}</small>`;
+                }
+                if (userData.language_code) {
+                    additionalInfo += `<br><small>Язык: ${userData.language_code}</small>`;
+                }
+
+                resultElement.innerHTML = `${greeting}${additionalInfo}`;
+                resultElement.classList.add('show');
+
+                // Тактильная отдача
+                if (navigator.vibrate) {
+                    navigator.vibrate(30);
+                }
+            }
+
+            showError(message) {
+                const container = document.querySelector('.container');
+                container.innerHTML = `
+                    <div class="error">
+                        ${message}
+                        <br><br>
+                        <small>Запустите через Telegram бота</small>
+                    </div>
+                `;
+            }
+
+            showDebugInfo() {
+                const debugInfo = document.getElementById('debugInfo');
+                const user = this.tg.initDataUnsafe?.user;
+
+                if (user) {
+                    debugInfo.textContent = `User ID: ${user.id} | Platform: ${this.tg.platform} | Theme: ${this.tg.themeParams}`;
+                }
+            }
+        }
+
+        // Инициализация приложения при загрузке DOM
+        document.addEventListener('DOMContentLoaded', () => {
+            new TelegramMiniApp();
+        });
+
+        // Обработчик изменения темы
+        if (window.Telegram?.WebApp) {
+            window.Telegram.WebApp.onEvent('themeChanged', () => {
+                document.body.style.backgroundColor = window.Telegram.WebApp.themeParams.bg_color;
+                document.body.style.color = window.Telegram.WebApp.themeParams.text_color;
+            });
+        }
+    </script>
+</body>
+</html>
